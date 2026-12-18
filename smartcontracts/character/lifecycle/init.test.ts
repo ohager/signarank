@@ -48,5 +48,5 @@ describe('init() — deploy-time state', () => {
         });
         const distinct = new Set(snapshots);
         expect(distinct.size).toBeGreaterThan(1);
-    });
+    }, 30_000); // 15 full deploys (each recompiles the contract) — exceeds the 5s default under parallel load
 });
