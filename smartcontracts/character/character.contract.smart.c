@@ -340,13 +340,16 @@ long rngState;
 // AT has no true randomness, and getWeakRandomNumber() returns the SAME value on
 // every call within an activation, so it cannot be looped to draw several
 // independent values. _random() instead keeps a persistent xorshift64 state,
-// seeded once from the creator identity and the first transaction id (so two
-// characters diverge), folds the current transaction id in on every call, and
-// advances the state — so successive draws within one activation differ and each
-// new transaction mixes in fresh entropy.
+// seeded once from the block signature (getWeakRandomNumber, called a single
+// time) and the creator identity — so the starting attributes are neither a pure
+// function of the deploy height nor identical for characters of different owners
+// created in the same block. The first seeding happens in init(), BEFORE any tx
+// is read (currentTx.txId is still 0 there). Every call then folds the current
+// transaction id in and advances the state — so successive draws within one
+// activation differ and each new transaction mixes in fresh entropy.
 long _random(long max) {
     if (rngState == ZERO) {
-        rngState = 0x2545F4914F6CDD1D ^ getCurrentBlockheight();
+        rngState = 0x2545F4914F6CDD1D ^ getWeakRandomNumber() ^ getCreator();
     }
     rngState ^= currentTx.txId;
     rngState ^= rngState << 13;

@@ -79,11 +79,10 @@ export const Context = {
     GamemasterMethods: {
         SetConstructHash: 1n,
         SetCharacterHash: 2n,
-        // 3 retired (SetLevelThreshold — leveling is triangular, not registry config)
+        SetNextCharacterHash: 3n,
         SetXpToken: 4n,
         SetConstructorAccount: 5n,
         SetCharRegistry: 6n,
-        SetNextCharacterHash: 7n,
         RegisterItem: 10n,
         UnregisterItem: 11n,
         SetItemEffect: 12n,
