@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 import { describe, expect, test } from 'vitest';
 import { join } from 'path';
 import { SimulatorTestbed } from 'signum-smartc-testbed';
@@ -14,7 +15,7 @@ const CHARACTER_CONTRACT_PATH = join(__dirname, '..', 'character', 'character.co
 
 function makeTestbed() {
     return new SimulatorTestbed(BootstrapScenario)
-        .loadContract(Context.ContractPath)
+        .loadContract(readFileSync(Context.ContractPath, 'utf8'))
         .runScenario();
 }
 
@@ -22,8 +23,8 @@ function makeTestbedWithCharacter(opts: { creator?: bigint; address?: bigint } =
     const creator = opts.creator ?? 4242n;
     const address = opts.address ?? 7777n;
     const testbed = new SimulatorTestbed(BootstrapScenario)
-        .loadContract(CHARACTER_CONTRACT_PATH, { creator, contractId: address })
-        .loadContract(Context.ContractPath);
+        .loadContract(readFileSync(CHARACTER_CONTRACT_PATH, 'utf8'), { creator, contractId: address })
+        .loadContract(readFileSync(Context.ContractPath, 'utf8'));
     const character = testbed.getContract(address);
     testbed.runScenario();
     return { testbed, character };
@@ -215,10 +216,10 @@ describe('Character unregistration', () => {
     test('unregistering one character does not affect siblings of the same account', () => {
         const PLAYER = 9999n;
         const testbed = new SimulatorTestbed(BootstrapScenario)
-            .loadContract(CHARACTER_CONTRACT_PATH, { creator: PLAYER, contractId: 5001n })
-            .loadContract(CHARACTER_CONTRACT_PATH, { creator: PLAYER, contractId: 5002n })
-            .loadContract(CHARACTER_CONTRACT_PATH, { creator: PLAYER, contractId: 5003n })
-            .loadContract(Context.ContractPath);
+            .loadContract(readFileSync(CHARACTER_CONTRACT_PATH, 'utf8'), { creator: PLAYER, contractId: 5001n })
+            .loadContract(readFileSync(CHARACTER_CONTRACT_PATH, 'utf8'), { creator: PLAYER, contractId: 5002n })
+            .loadContract(readFileSync(CHARACTER_CONTRACT_PATH, 'utf8'), { creator: PLAYER, contractId: 5003n })
+            .loadContract(readFileSync(Context.ContractPath, 'utf8'));
         const charA = testbed.getContract(5001n);
         const charB = testbed.getContract(5002n);
         const charC = testbed.getContract(5003n);
@@ -241,9 +242,9 @@ describe('Character unregistration', () => {
         const contractIds = Array.from({ length: MAX_CHARACTERS_PER_ACCOUNT + 1 }, (_, i) => 6001n + BigInt(i));
         let testbed = new SimulatorTestbed(BootstrapScenario);
         for (const contractId of contractIds) {
-            testbed = testbed.loadContract(CHARACTER_CONTRACT_PATH, { creator: PLAYER, contractId });
+            testbed = testbed.loadContract(readFileSync(CHARACTER_CONTRACT_PATH, 'utf8'), { creator: PLAYER, contractId });
         }
-        testbed = testbed.loadContract(Context.ContractPath);
+        testbed = testbed.loadContract(readFileSync(Context.ContractPath, 'utf8'));
         const characters = contractIds.map(id => testbed.getContract(id));
         testbed.runScenario();
         setCharacterHash(testbed, characters[0].codeHashId);
@@ -272,10 +273,10 @@ describe('Listing characters of an account', () => {
     test('all characters of one account are individually addressable via (account, *) entries', () => {
         const PLAYER = 9999n;
         const testbed = new SimulatorTestbed(BootstrapScenario)
-            .loadContract(CHARACTER_CONTRACT_PATH, { creator: PLAYER, contractId: 5001n })
-            .loadContract(CHARACTER_CONTRACT_PATH, { creator: PLAYER, contractId: 5002n })
-            .loadContract(CHARACTER_CONTRACT_PATH, { creator: PLAYER, contractId: 5003n })
-            .loadContract(Context.ContractPath)
+            .loadContract(readFileSync(CHARACTER_CONTRACT_PATH, 'utf8'), { creator: PLAYER, contractId: 5001n })
+            .loadContract(readFileSync(CHARACTER_CONTRACT_PATH, 'utf8'), { creator: PLAYER, contractId: 5002n })
+            .loadContract(readFileSync(CHARACTER_CONTRACT_PATH, 'utf8'), { creator: PLAYER, contractId: 5003n })
+            .loadContract(readFileSync(Context.ContractPath, 'utf8'))
         const charA = testbed.getContract(5001n);
         const charB = testbed.getContract(5002n);
         const charC = testbed.getContract(5003n);
@@ -300,9 +301,9 @@ describe('Listing characters of an account', () => {
 
     test('different accounts each have their own list', () => {
         const testbed = new SimulatorTestbed(BootstrapScenario)
-            .loadContract(CHARACTER_CONTRACT_PATH, { creator: 1001n, contractId: 7001n })
-            .loadContract(CHARACTER_CONTRACT_PATH, { creator: 2002n, contractId: 7002n })
-            .loadContract(Context.ContractPath);
+            .loadContract(readFileSync(CHARACTER_CONTRACT_PATH, 'utf8'), { creator: 1001n, contractId: 7001n })
+            .loadContract(readFileSync(CHARACTER_CONTRACT_PATH, 'utf8'), { creator: 2002n, contractId: 7002n })
+            .loadContract(readFileSync(Context.ContractPath, 'utf8'));
         const charA = testbed.getContract(7001n);
         const charB = testbed.getContract(7002n);
         testbed.runScenario();

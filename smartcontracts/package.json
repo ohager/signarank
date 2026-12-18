@@ -4,7 +4,8 @@
   "description": "Smartcontracts for Signarank adventures",
   "main": "index.js",
   "scripts": {
-    "dev": "vitest"
+    "dev": "bun --bun vitest",
+    "test": "bun --bun vitest run"
   },
   "keywords": [
     "web3",
@@ -15,7 +16,7 @@
   "author": "ohager",
   "license": "ISC",
   "devDependencies": {
-    "signum-smartc-testbed": "file:../../signum-smartc-testbed",
+    "signum-smartc-testbed": "^1.2.0",
     "typescript": "^5.2.2",
     "vitest": "^3.2.4"
   },

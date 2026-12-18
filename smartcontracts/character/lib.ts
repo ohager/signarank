@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 import type { SimulatorTestbed } from 'signum-smartc-testbed';
 import { SimulatorTestbed as Testbed } from 'signum-smartc-testbed';
 import { join } from 'path';
@@ -30,7 +31,7 @@ function newGamemasterTestbed(): SimulatorTestbed {
         amount: 100_0000_0000n,
         sender: Context.OwnerAccount,
         recipient: Context.GamemasterRegistryAddress,
-    }]).loadContract(Context.GamemasterRegistryPath, { contractId: Context.GamemasterRegistryAddress });
+    }]).loadContract(readFileSync(Context.GamemasterRegistryPath, 'utf8'), { contractId: Context.GamemasterRegistryAddress });
     testbed.runScenario();
     return testbed;
 }
@@ -85,7 +86,7 @@ function seedGamemasterConfig(testbed: SimulatorTestbed, opts: {
 // a qualifying tx).
 function activateCharacter(testbed: SimulatorTestbed, opts: DeployOpts = {}, nudgeCharRegistry = false) {
     const characterAddress = opts.address ?? Context.CharacterAddress;
-    testbed.loadContract(Context.ContractPath, {
+    testbed.loadContract(readFileSync(Context.ContractPath, 'utf8'), {
         creator: opts.creator ?? Context.OwnerAccount,
         contractId: characterAddress,
     });
@@ -110,7 +111,7 @@ function activateCharacter(testbed: SimulatorTestbed, opts: DeployOpts = {}, nud
 // Codehash is a pure function of source. With identities now registry-sourced
 // (no initializers), the codehash is STABLE — the exact value the dApp verifies.
 function characterCodeHash(): bigint {
-    return new Testbed().loadContract(Context.ContractPath).getContract().codeHashId;
+    return new Testbed().loadContract(readFileSync(Context.ContractPath, 'utf8')).getContract().codeHashId;
 }
 
 export function deployCharacter(opts: DeployOpts = {}) {
@@ -129,7 +130,7 @@ export function deployCharRegistry(opts: { xpTokenId?: bigint } = {}) {
     const testbed = newGamemasterTestbed();
     seedGamemasterConfig(testbed, { xpTokenId: opts.xpTokenId, charRegistry: Context.CharRegistryAddress });
 
-    testbed.loadContract(Context.CharRegistryPath, { contractId: Context.CharRegistryAddress });
+    testbed.loadContract(readFileSync(Context.CharRegistryPath, 'utf8'), { contractId: Context.CharRegistryAddress });
     testbed.sendTransactionAndGetResponse([{
         sender: Context.OwnerAccount, // registry's creator defaults to 555n
         recipient: Context.CharRegistryAddress,
@@ -163,7 +164,7 @@ export function deployCharacterWithRegistries(opts: DeployOpts & { constructStan
     const constructAddress = opts.constructStandInAddress ?? 888n;
 
     const testbed = deployCharRegistry({ xpTokenId: opts.xpTokenId });
-    testbed.loadContract(CONSTRUCT_STANDIN_PATH, { contractId: constructAddress });
+    testbed.loadContract(readFileSync(CONSTRUCT_STANDIN_PATH, 'utf8'), { contractId: constructAddress });
     const constructStandIn = testbed.getContract(constructAddress);
 
     deployCharacterOnRegistry(testbed, opts);
@@ -183,7 +184,7 @@ export function deployCharacterWithGamemasterRegistry(opts: DeployOpts & { const
     seedGamemasterConfig(testbed, { xpTokenId: opts.xpTokenId, constructorAccount: opts.constructorAccount });
     // character-account-registry.contract.smart.c is used purely as a distinct
     // bytecode to stand in for "the construct" — only its codehash matters here.
-    testbed.loadContract(CONSTRUCT_STANDIN_PATH, { contractId: constructAddress });
+    testbed.loadContract(readFileSync(CONSTRUCT_STANDIN_PATH, 'utf8'), { contractId: constructAddress });
     const constructStandIn = testbed.getContract(constructAddress);
 
     activateCharacter(testbed, opts);

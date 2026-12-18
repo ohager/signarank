@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 import { describe, expect, test } from 'vitest';
 import { SimulatorTestbed } from 'signum-smartc-testbed';
 import { Context } from './context';
@@ -21,7 +22,7 @@ import {
 
 function makeTestbed() {
     return new SimulatorTestbed(BootstrapScenario)
-        .loadContract(Context.ContractPath)
+        .loadContract(readFileSync(Context.ContractPath, 'utf8'))
         .runScenario();
 }
 

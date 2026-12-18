@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 import {SimulatorTestbed} from "signum-smartc-testbed";
 import {join} from "path";
 import {Context} from "./context";
@@ -10,7 +11,7 @@ const CharacterStandInPath = join(__dirname, 'character.mock.contract.smart.c');
 
 // Codehash is a pure function of source; loading (without activation) is enough.
 export function characterStandInCodeHash(): bigint {
-    return new SimulatorTestbed().loadContract(CharacterStandInPath).getContract().codeHashId;
+    return new SimulatorTestbed().loadContract(readFileSync(CharacterStandInPath, 'utf8')).getContract().codeHashId;
 }
 
 export function compileToBytecode(code: string) {
@@ -142,14 +143,14 @@ export function deployConstruct(
         amount: 100_0000_0000n,
         sender: Context.CreatorAccount,
         recipient: Context.GamemasterRegistryAddress,
-    }]).loadContract(Context.GamemasterRegistryPath, { contractId: Context.GamemasterRegistryAddress });
+    }]).loadContract(readFileSync(Context.GamemasterRegistryPath, 'utf8'), { contractId: Context.GamemasterRegistryAddress });
     testbed.runScenario();
 
     asGamemaster(testbed, [Context.GamemasterMethods.SetXpToken, Context.XPTokenId, 0n, 0n]);
     if (opts.characterHash !== undefined) setCharacterHashOnRegistry(testbed, opts.characterHash);
     if (opts.nextCharacterHash !== undefined) setNextCharacterHashOnRegistry(testbed, opts.nextCharacterHash);
 
-    testbed.loadContract(Context.ContractPath, {
+    testbed.loadContract(readFileSync(Context.ContractPath, 'utf8'), {
         contractId: Context.ThisContract,
         initializers: { ...DefaultRequiredInitializers, ...initializerOverrides },
     });
@@ -201,7 +202,7 @@ export function deployConstructWithCharacter(
     const testbed = deployConstruct(initializerOverrides, { ...opts, characterHash: characterCodeHash });
     // Load the stand-in with a known creator so getCreatorOf(character) — the
     // reward-routing "owner" — is a controllable EOA in tests.
-    testbed.loadContract(CharacterStandInPath, { contractId: CharacterAttackerAddress, creator: Context.CharacterOwnerAccount });
+    testbed.loadContract(readFileSync(CharacterStandInPath, 'utf8'), { contractId: CharacterAttackerAddress, creator: Context.CharacterOwnerAccount });
     return { testbed, characterAddress: CharacterAttackerAddress, characterOwner: Context.CharacterOwnerAccount, characterCodeHash };
 }
 

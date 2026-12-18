@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 import {describe, expect, test} from "vitest";
 
 import {utils} from "signum-smartc-testbed";
@@ -562,7 +563,7 @@ describe('Construct Contract - Creator Configuration', () => {
             // THERE SEEMS TO BE A BUG HERE WITH MULTI CONTRACTS HERE
             // NFTID message stays 0n when having more than 1 contract
             const testbed = deployConstruct();
-            testbed.loadContract(Context.NftContractPath);
+            testbed.loadContract(readFileSync(Context.NftContractPath, 'utf8'));
 
             const NftContractId = testbed.blockchain.Contracts[0].contract
             const ConstructContractId = testbed.blockchain.Contracts[0].contract;

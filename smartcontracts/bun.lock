@@ -4,8 +4,11 @@
   "workspaces": {
     "": {
       "name": "smartcontracts",
+      "dependencies": {
+        "smartc-signum-compiler": "^2.3.0",
+      },
       "devDependencies": {
-        "signum-smartc-testbed": "^1.0.4",
+        "signum-smartc-testbed": "^1.2.0",
         "typescript": "^5.2.2",
         "vitest": "^3.2.4",
       },
@@ -178,9 +181,9 @@
 
     "siginfo": ["siginfo@2.0.0", "", {}, "sha512-ybx0WO1/8bSBLEWXZvEd7gMW3Sn3JFlW3TvX1nREbDLRNQNaeNN8WK0meBwPdAaOI7TtRRRJn/Es1zhrrCHu7g=="],
 
-    "signum-smartc-testbed": ["signum-smartc-testbed@1.0.4", "", { "dependencies": { "smartc-signum-compiler": "2.2.1", "smartc-signum-simulator": "^3.0.3" } }, "sha512-GH4g2lIVtu/h/0yImbg9LLFXcm4CtIOc8L1jEBhe4moe2ZOjOiSbKZf1qC4zqpgx0O2Qfv7d1p05kSJQ3Jb2jQ=="],
+    "signum-smartc-testbed": ["signum-smartc-testbed@1.2.0", "", { "dependencies": { "smartc-signum-compiler": "2.3.0", "smartc-signum-simulator": "^3.1.0" } }, "sha512-7ppO3edW64YBHkaqQLBJqCQjVrFz0kpMxnXobMYRwsp+2TIiIdC33ZdNjZTH7n2Cq/rXm5eNnPspFjcl3QuQqg=="],
 
-    "smartc-signum-compiler": ["smartc-signum-compiler@2.2.1", "", {}, "sha512-W98XPx42DIyB9yMzGjPIitN/yCs4XVOYEPSg9MAqWyqi8U0za6Qag3qvp2fp6thhNgEbZ8NCfCBQLS7XVjWQlA=="],
+    "smartc-signum-compiler": ["smartc-signum-compiler@2.3.0", "", {}, "sha512-OMfYyrfm4tSPW3YkKjzKOj1dVrD+y1FyISe2BdBYyEzpZe2TeZqgY102eAHOMoeFLCBDt0vAm6F3mTCwta9o6Q=="],
 
     "smartc-signum-simulator": ["smartc-signum-simulator@3.1.0", "", {}, "sha512-IP62eshtijKJl7cfykkaJoFzBlhxW6sRxNNQkkokCJmwF0S4sGZGxzIA0dGn9fq8OTjjNnNZok09t9j1n+kqkQ=="],
 
