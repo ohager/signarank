@@ -275,6 +275,16 @@ export function forgeBlocks(testbed: SimulatorTestbed, n: number) {
     for (let i = 0; i < n; i++) testbed.blockchain.forgeBlock();
 }
 
+// Unlike forgeBlocks() — which only advances the height (enough for
+// blockheight-based expiry) — this forges REAL blocks that run the contracts,
+// so a contract parked in `sleep N` wakes up and resumes. The testbed keeps its
+// SimNode private and exposes no block-forging call that runs contracts without
+// a scenario, hence the cast.
+export function mineBlocks(testbed: SimulatorTestbed, n: number) {
+    const node = (testbed as unknown as { node: { forgeBlock(): number } }).node;
+    for (let i = 0; i < n; i++) node.forgeBlock();
+}
+
 // Tiny seedable PRNG (mulberry32) — same seed always produces the same
 // sequence of [0, 1) floats, like Math.random but reproducible.
 function mulberry32(seed: number) {
@@ -592,18 +602,25 @@ export function findErrorMessageToOwner(testbed: SimulatorTestbed, code: bigint)
 // opts.signa is what reroll()'s getAmount() will see — the testbed
 // automatically deducts the character's own activationAmount from the raw tx
 // amount before the contract can read it, so that headroom is added here.
+// reroll() sleeps RerollSleepBlocks before rolling, so the roll draws on a
+// block signature that did not exist when the REROLL tx was signed. By default
+// the helper forges those blocks so the roll has landed when it returns; pass
+// settle: false to observe the character while it is still asleep.
 export function sendReroll(testbed: SimulatorTestbed, opts: {
     signa: bigint;
     sender?: bigint;
     characterAddress?: bigint;
+    settle?: boolean;
 }) {
     const characterAddress = opts.characterAddress ?? Context.CharacterAddress;
-    return testbed.sendTransactionAndGetResponse([{
+    const response = testbed.sendTransactionAndGetResponse([{
         sender: opts.sender ?? Context.OwnerAccount,
         recipient: characterAddress,
         amount: opts.signa + Context.ActivationFee,
         messageArr: [Context.Methods.Reroll, 0n, 0n, 0n],
     }], characterAddress);
+    if (opts.settle ?? true) mineBlocks(testbed, Context.RerollSleepBlocks);
+    return response;
 }
 
 export function sendSeppuku(testbed: SimulatorTestbed, opts: {

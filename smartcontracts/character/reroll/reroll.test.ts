@@ -7,6 +7,7 @@ import {
     sumAttrs,
     sendReroll,
     sendAttack,
+    mineBlocks,
 } from '../lib';
 
 const CONSTRUCT_ID = 12345n;
@@ -35,6 +36,34 @@ describe('reroll()', () => {
         // Not a hard guarantee the roll differs, but pins that the reset path ran.
         const after = getAllAttrs(testbed);
         expect(after).not.toBe(before);
+    });
+
+    test('sleeps before rolling — attributes, HP and burn stay untouched until the character wakes', () => {
+        const testbed = deployCharacter();
+        const attrsBefore = getAllAttrs(testbed);
+        const hpBefore = getCharState(testbed, Context.Vars.CurrentHitpoints);
+        const burnBefore = testbed.getAccount(0n)?.balance ?? 0n;
+
+        sendReroll(testbed, { signa: 100_0000_0000n, settle: false });
+
+        // Asleep: the reroll is booked (no second one can slip through the
+        // checks), but nothing has been rolled or burned yet — the dApp keeps
+        // reading the old sheet instead of zeroed attributes.
+        expect(getCharState(testbed, Context.Vars.RerollCount)).toBe(1n);
+        expect(getAllAttrs(testbed)).toEqual(attrsBefore);
+        expect(getCharState(testbed, Context.Vars.CurrentHitpoints)).toBe(hpBefore);
+        expect((testbed.getAccount(0n)?.balance ?? 0n) - burnBefore).toBeLessThan(REROLL_COSTS);
+
+        // Still asleep one block short of the sleep period...
+        mineBlocks(testbed, Context.RerollSleepBlocks - 1);
+        expect(getAllAttrs(testbed)).toEqual(attrsBefore);
+        expect((testbed.getAccount(0n)?.balance ?? 0n) - burnBefore).toBeLessThan(REROLL_COSTS);
+
+        // ...and rolled once it has elapsed.
+        mineBlocks(testbed, 1);
+        expect(sumAttrs(testbed)).toBe(5n);
+        expect(getCharState(testbed, Context.Vars.SkillPoints)).toBe(0n);
+        expect((testbed.getAccount(0n)?.balance ?? 0n) - burnBefore).toBeGreaterThanOrEqual(REROLL_COSTS);
     });
 
     test('draws the cost from the character balance — a reroll with no attached SIGNA still succeeds', () => {

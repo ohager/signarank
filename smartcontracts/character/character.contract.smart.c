@@ -117,6 +117,9 @@
 #define RECEIVE_ATTACK 13
 #define REROLL_COSTS 100_0000_0000
 #define MAX_REROLLS 5
+// reroll() sleeps this many blocks before rolling, so the roll draws on a block
+// signature that did not yet exist when the REROLL tx was signed.
+#define REROLL_SLEEP_BLOCKS 2
 
 // Leveling is a triangular curve: the XP needed to REACH level N is
 // 1000 * N*(N-1)/2 (level 2 = 1000, 3 = 3000, 4 = 6000, 5 = 10000, ...). The
@@ -332,24 +335,36 @@ void recalculateDerivedStats() {
     maxInventorySlots = 10 + ((getMapValue(MAP_KEY1_ATTRIBUTES, MAP_KEY2_ATTRIBUTES_STRENGTH)));
 }
 
-// Persistent xorshift64 state behind _random(). Seeded lazily on first use.
+// Persistent xorshift64 state behind _random().
 long rngState;
+// FALSE until _random() has mixed this activation's block entropy into rngState.
+// Reset at the top of main() and after reroll()'s sleep.
+long rngFresh;
 
 // Returns a pseudo-random value in [0, max] inclusive.
 //
-// AT has no true randomness, and getWeakRandomNumber() returns the SAME value on
-// every call within an activation, so it cannot be looped to draw several
-// independent values. _random() instead keeps a persistent xorshift64 state,
-// seeded once from the block signature (getWeakRandomNumber, called a single
-// time) and the creator identity — so the starting attributes are neither a pure
-// function of the deploy height nor identical for characters of different owners
-// created in the same block. The first seeding happens in init(), BEFORE any tx
-// is read (currentTx.txId is still 0 there). Every call then folds the current
-// transaction id in and advances the state — so successive draws within one
-// activation differ and each new transaction mixes in fresh entropy.
+// AT has no true randomness, and getWeakRandomNumber() (derived from the last
+// block's generation signature) returns the SAME value on every call within an
+// activation, so it cannot be looped to draw several independent values.
+// _random() therefore keeps a persistent xorshift64 state and, on its first call
+// per activation, mixes that activation's getWeakRandomNumber() into it (seeding
+// it with the creator identity on the very first use, in init()). Every call
+// then folds the current transaction id in and advances the state, so
+// successive draws within one activation differ.
+//
+// rngState sits in public contract memory and a sender knows their txId before
+// broadcasting, so WITHOUT the per-activation block entropy every roll would be
+// computable — and grindable — offline. With it, a roll depends on a block
+// signature that did not exist when the triggering tx was signed; only a forger
+// withholding a block can still bias it. reroll() additionally sleeps to push
+// that signature further out (see REROLL_SLEEP_BLOCKS).
 long _random(long max) {
-    if (rngState == ZERO) {
-        rngState = 0x2545F4914F6CDD1D ^ getWeakRandomNumber() ^ getCreator();
+    if (rngFresh == FALSE) {
+        if (rngState == ZERO) {
+            rngState = 0x2545F4914F6CDD1D ^ getCreator();
+        }
+        rngState ^= getWeakRandomNumber();
+        rngFresh = TRUE;
     }
     rngState ^= currentTx.txId;
     rngState ^= rngState << 13;
@@ -563,6 +578,7 @@ void main() {
     // intact; refunding in-loop could drain the balance first and freeze the
     // contract mid-send (Finding 4). Refund takes whatever is left, post-loop.
     long refundRequested = FALSE;
+    rngFresh = FALSE; // new activation: _random() re-mixes block entropy on first use
     while ((currentTx.txId = getNextTx()) != 0) {
         currentTx.sender = getSender(currentTx.txId);
         readMessage(currentTx.txId, 0, currentTx.message);
@@ -1241,14 +1257,20 @@ void reroll() {
     if(committed == TRUE){ registerError(ERR_REROLL_COMMITTED); return; }
     if(rerollCount >= MAX_REROLLS){ registerError(ERR_REROLL_MAX_REACHED); return; }
     if(getCurrentBalance() < REROLL_COSTS){ registerError(ERR_REROLL_INSUFFICIENT); return; }
-    ++rerollCount;
+    ++rerollCount; // booked before sleeping, so a queued second REROLL is checked against it
+
+    // Roll on a FUTURE block signature: one that did not exist when the REROLL
+    // tx was signed, so the outcome cannot be precomputed and ground offline.
+    // Sleeping BEFORE the reset keeps the current sheet readable meanwhile.
+    // Execution resumes right here; txs arriving meanwhile wait in the queue.
+    sleep REROLL_SLEEP_BLOCKS;
+    rngFresh = FALSE; // force _random() to mix the post-sleep block's entropy
 
     setMapValue(MAP_KEY1_ATTRIBUTES, MAP_KEY2_ATTRIBUTES_STRENGTH, ZERO);
     setMapValue(MAP_KEY1_ATTRIBUTES, MAP_KEY2_ATTRIBUTES_STAMINA, ZERO);
     setMapValue(MAP_KEY1_ATTRIBUTES, MAP_KEY2_ATTRIBUTES_DEXTERITY, ZERO);
     setMapValue(MAP_KEY1_ATTRIBUTES, MAP_KEY2_ATTRIBUTES_LUCK, ZERO);
     setMapValue(MAP_KEY1_ATTRIBUTES, MAP_KEY2_ATTRIBUTES_WILLPOWER, ZERO);
-    rngState ^= getWeakRandomNumber(); // seed rng with forger entropy
     rollAttributes();
     currentHitpoints = maxHitpoints;
     sendAmount(REROLL_COSTS, ZERO);

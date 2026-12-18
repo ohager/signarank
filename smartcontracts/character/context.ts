@@ -75,6 +75,9 @@ export const Context = {
         Refund: 99n,
     },
 
+    // Blocks reroll() sleeps before rolling (mirrors REROLL_SLEEP_BLOCKS).
+    RerollSleepBlocks: 2,
+
     // gamemaster-registry.contract.smart.c's own method codes.
     GamemasterMethods: {
         SetConstructHash: 1n,
