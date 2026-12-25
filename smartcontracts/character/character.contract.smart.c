@@ -388,18 +388,35 @@ void rollAttributes() {
     combatDirty = TRUE; // attributes changed
 }
 
+// Memory shadows of the last values written to the public sheet maps. A map
+// write costs ~30 steps (several API calls) while comparing two memory longs
+// costs ~2, so publishing only what changed saves ~150 steps on the many
+// activations that leave the sheet untouched. Invariant: each shadow equals its
+// map entry — both start at 0 and only the publishers below write either.
+long publishedLevel;
+long publishedSkillPoints;
+long publishedHitpoints;
+long publishedMaxHitpoints;
+long publishedIsDead;
+
 // Republish the parts of the character sheet that are otherwise memory-only, so
 // they are readable cross-contract (dApp + v2 pull-migration). Attributes are
 // already in MAP_KEY1_ATTRIBUTES; this covers level and skill points.
 void publishProgression() {
-    setMapValue(MAP_KEY1_PROGRESSION, MAP_KEY2_PROGRESSION_LEVEL, level);
-    setMapValue(MAP_KEY1_PROGRESSION, MAP_KEY2_PROGRESSION_SKILL, skillPoints);
+    if(level != publishedLevel){
+        setMapValue(MAP_KEY1_PROGRESSION, MAP_KEY2_PROGRESSION_LEVEL, level);
+        publishedLevel = level;
+    }
+    if(skillPoints != publishedSkillPoints){
+        setMapValue(MAP_KEY1_PROGRESSION, MAP_KEY2_PROGRESSION_SKILL, skillPoints);
+        publishedSkillPoints = skillPoints;
+    }
     publishCombatProfileIfNeeded();
     publishVitals();
 }
 
-// Gate around the (API-heavy, ~34 map ops) combat-profile republish: recompute
-// only when an input changed (combatDirty) or a profile status effect has lapsed
+// Gate around the (API-heavy) combat-profile republish: recompute only when an
+// input changed (combatDirty) or a profile status effect has lapsed
 // (now >= combatValidUntil). getCurrentBlockheight() is only spent when a status
 // watermark is actually pending, so the common no-status path adds no API call.
 void publishCombatProfileIfNeeded() {
@@ -408,38 +425,47 @@ void publishCombatProfileIfNeeded() {
         if(getCurrentBlockheight() >= combatValidUntil){ dirty = TRUE; }
     }
     if(dirty == TRUE){
-        publishCombatProfile();
+        publishCombatProfile(); // also computes profileBestExpiry
         combatDirty = FALSE;
-        combatValidUntil = earliestProfileStatusExpiry();
+        combatValidUntil = profileBestExpiry;
     }
-}
-
-// Earliest still-active expiry among the status targets that feed the combat
-// profile (attack/strength/luck/stamina/dexterity/willpower), or 0 when none is
-// active. Damage-taken/HP/inv-slot statuses don't affect the profile, so they are
-// intentionally excluded. Runs only on a republish, so its 6 reads are amortised.
-long earliestProfileStatusExpiry() {
-    long now = getCurrentBlockheight();
-    long best = ZERO;
-    long e;
-    long t;
-    // The stat targets are contiguous: STRENGTH=2, STAMINA=3, DEXTERITY=4,
-    // LUCK=5, WILLPOWER=6. ATTACK=0 is handled separately below.
-    for(t = EQUIP_TARGET_STRENGTH; t <= EQUIP_TARGET_WILLPOWER; ++t){
-        e = getMapValue(MAP_KEY1_STATUS_EFFECTS, t);
-        if(e > now){ if(best == ZERO || e < best){ best = e; } }
-    }
-    e = getMapValue(MAP_KEY1_STATUS_EFFECTS, EQUIP_TARGET_ATTACK);
-    if(e > now){ if(best == ZERO || e < best){ best = e; } }
-    return best;
 }
 
 // Live combat-state sheet (cross-contract readable). currentHitpoints is not
 // derivable off-chain; maxHitpoints published for self-containment; isDead flag.
 void publishVitals() {
-    setMapValue(MAP_KEY1_VITALS, MAP_KEY2_VITALS_CURRENT_HP, currentHitpoints);
-    setMapValue(MAP_KEY1_VITALS, MAP_KEY2_VITALS_MAX_HP, maxHitpoints);
-    setMapValue(MAP_KEY1_VITALS, MAP_KEY2_VITALS_IS_DEAD, isDead);
+    if(currentHitpoints != publishedHitpoints){
+        setMapValue(MAP_KEY1_VITALS, MAP_KEY2_VITALS_CURRENT_HP, currentHitpoints);
+        publishedHitpoints = currentHitpoints;
+    }
+    if(maxHitpoints != publishedMaxHitpoints){
+        setMapValue(MAP_KEY1_VITALS, MAP_KEY2_VITALS_MAX_HP, maxHitpoints);
+        publishedMaxHitpoints = maxHitpoints;
+    }
+    if(isDead != publishedIsDead){
+        setMapValue(MAP_KEY1_VITALS, MAP_KEY2_VITALS_IS_DEAD, isDead);
+        publishedIsDead = isDead;
+    }
+}
+
+// Scratch state of one publishCombatProfile() pass: the block height (read once
+// per pass instead of once per status lookup) and the earliest still-active
+// expiry among the profile's status targets (0 when none is active), which
+// becomes the cache watermark combatValidUntil.
+long profileNow;
+long profileBestExpiry;
+
+// TRUE when `target` has an active timed status. Reads its expiry once and folds
+// it into profileBestExpiry, so the watermark needs no second pass over the
+// targets. Damage-taken/HP/inv-slot statuses don't affect the profile and are
+// never passed here, so they are intentionally excluded from the watermark.
+long _profileStatusActive(long target) {
+    long e = getMapValue(MAP_KEY1_STATUS_EFFECTS, target);
+    if(e > profileNow){
+        if(profileBestExpiry == ZERO || e < profileBestExpiry){ profileBestExpiry = e; }
+        return TRUE;
+    }
+    return FALSE;
 }
 
 // Effective offensive stats = base attribute + equipment aggregate. The construct
@@ -447,53 +473,56 @@ void publishVitals() {
 void publishCombatProfile() {
     // Fully decomposed (no call inside arithmetic or setMapValue args) to stay
     // within maxAuxVars 3. Effective = base attribute + equipment aggregate +
-    // active timed status effect (statusAbs/statusRel return 0 when expired).
+    // active timed status effect (contributes only while unexpired).
     long base;
     long equip;
+    long active;
+    profileNow = getCurrentBlockheight();
+    profileBestExpiry = ZERO;
 
     base = getMapValue(MAP_KEY1_ATTRIBUTES, MAP_KEY2_ATTRIBUTES_STRENGTH);
     equip = getMapValue(MAP_KEY1_EQUIP_BONUS_ABS, EQUIP_TARGET_STRENGTH);
     base = base + equip;
-    equip = statusAbs(EQUIP_TARGET_STRENGTH);
-    base = base + equip;
+    active = _profileStatusActive(EQUIP_TARGET_STRENGTH);
+    if(active == TRUE){ equip = getMapValue(MAP_KEY1_STATUS_ABS, EQUIP_TARGET_STRENGTH); base = base + equip; }
     setMapValue(MAP_KEY1_COMBAT, MAP_KEY2_COMBAT_STRENGTH, base);
 
     base = getMapValue(MAP_KEY1_ATTRIBUTES, MAP_KEY2_ATTRIBUTES_LUCK);
     equip = getMapValue(MAP_KEY1_EQUIP_BONUS_ABS, EQUIP_TARGET_LUCK);
     base = base + equip;
-    equip = statusAbs(EQUIP_TARGET_LUCK);
-    base = base + equip;
+    active = _profileStatusActive(EQUIP_TARGET_LUCK);
+    if(active == TRUE){ equip = getMapValue(MAP_KEY1_STATUS_ABS, EQUIP_TARGET_LUCK); base = base + equip; }
     setMapValue(MAP_KEY1_COMBAT, MAP_KEY2_COMBAT_LUCK, base);
 
+    // ATTACK feeds both the absolute and the relative entry: one expiry read.
+    active = _profileStatusActive(EQUIP_TARGET_ATTACK);
     base = getMapValue(MAP_KEY1_EQUIP_BONUS_ABS, EQUIP_TARGET_ATTACK);
-    equip = statusAbs(EQUIP_TARGET_ATTACK);
-    base = base + equip;
+    if(active == TRUE){ equip = getMapValue(MAP_KEY1_STATUS_ABS, EQUIP_TARGET_ATTACK); base = base + equip; }
     setMapValue(MAP_KEY1_COMBAT, MAP_KEY2_COMBAT_ATTACK_ABS, base);
 
     base = getMapValue(MAP_KEY1_EQUIP_BONUS_REL, EQUIP_TARGET_ATTACK);
-    equip = statusRel(EQUIP_TARGET_ATTACK);
-    base = base + equip;
+    if(active == TRUE){ equip = getMapValue(MAP_KEY1_STATUS_REL, EQUIP_TARGET_ATTACK); base = base + equip; }
     setMapValue(MAP_KEY1_COMBAT, MAP_KEY2_COMBAT_ATTACK_REL, base);
 
     base = getMapValue(MAP_KEY1_ATTRIBUTES, MAP_KEY2_ATTRIBUTES_STAMINA);
     equip = getMapValue(MAP_KEY1_EQUIP_BONUS_ABS, EQUIP_TARGET_STAMINA);
     base = base + equip;
-    equip = statusAbs(EQUIP_TARGET_STAMINA);
-    base = base + equip;
+    active = _profileStatusActive(EQUIP_TARGET_STAMINA);
+    if(active == TRUE){ equip = getMapValue(MAP_KEY1_STATUS_ABS, EQUIP_TARGET_STAMINA); base = base + equip; }
     setMapValue(MAP_KEY1_COMBAT, MAP_KEY2_COMBAT_STAMINA, base);
 
     base = getMapValue(MAP_KEY1_ATTRIBUTES, MAP_KEY2_ATTRIBUTES_DEXTERITY);
     equip = getMapValue(MAP_KEY1_EQUIP_BONUS_ABS, EQUIP_TARGET_DEXTERITY);
     base = base + equip;
-    equip = statusAbs(EQUIP_TARGET_DEXTERITY);
-    base = base + equip;
+    active = _profileStatusActive(EQUIP_TARGET_DEXTERITY);
+    if(active == TRUE){ equip = getMapValue(MAP_KEY1_STATUS_ABS, EQUIP_TARGET_DEXTERITY); base = base + equip; }
     setMapValue(MAP_KEY1_COMBAT, MAP_KEY2_COMBAT_DEXTERITY, base);
 
     base = getMapValue(MAP_KEY1_ATTRIBUTES, MAP_KEY2_ATTRIBUTES_WILLPOWER);
     equip = getMapValue(MAP_KEY1_EQUIP_BONUS_ABS, EQUIP_TARGET_WILLPOWER);
     base = base + equip;
-    equip = statusAbs(EQUIP_TARGET_WILLPOWER);
-    base = base + equip;
+    active = _profileStatusActive(EQUIP_TARGET_WILLPOWER);
+    if(active == TRUE){ equip = getMapValue(MAP_KEY1_STATUS_ABS, EQUIP_TARGET_WILLPOWER); base = base + equip; }
     setMapValue(MAP_KEY1_COMBAT, MAP_KEY2_COMBAT_WILLPOWER, base);
 
     setMapValue(MAP_KEY1_COMBAT, MAP_KEY2_COMBAT_ATTACK_EFFECT, primaryAttackEffectId);
@@ -511,12 +540,6 @@ void storeStatus(long target, long effectId, long abs, long rel, long duration) 
 
 // Active timed status contribution for a target, or 0 when none / expired
 // (lazy consumption — no AT timer).
-long statusAbs(long target) {
-    if(getMapValue(MAP_KEY1_STATUS_EFFECTS, target) > getCurrentBlockheight()){
-        return getMapValue(MAP_KEY1_STATUS_ABS, target);
-    }
-    return ZERO;
-}
 long statusRel(long target) {
     if(getMapValue(MAP_KEY1_STATUS_EFFECTS, target) > getCurrentBlockheight()){
         return getMapValue(MAP_KEY1_STATUS_REL, target);
